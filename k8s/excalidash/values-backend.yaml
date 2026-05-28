@@ -1,0 +1,60 @@
+name: excalidash-backend
+
+image:
+  repository: zimengxiong/excalidash-backend
+  tag: latest
+  pullPolicy: Always
+
+port: 8000
+
+service:
+  type: ClusterIP
+  port: 8000
+
+env:
+  AUTH_MODE: local
+  FRONTEND_URL: https://excalidraw.5xx.engineer
+  TRUST_PROXY: "1"
+  ENFORCE_HTTPS_REDIRECT: "false"
+  DATABASE_URL: file:/app/prisma/dev.db
+  NODE_ENV: production
+  PORT: "8000"
+  TZ: America/New_York
+  # Bypass the mandatory-admin onboarding wall. The Google oauth2-proxy in front
+  # is the real access control; the in-app onboarding gate is redundant here.
+  DISABLE_ONBOARDING_GATE: "true"
+
+envFromSecret:
+  excalidash-secrets:
+    - JWT_SECRET
+    - CSRF_SECRET
+
+resources:
+  requests:
+    memory: "128Mi"
+    cpu: "50m"
+  limits:
+    memory: "512Mi"
+    cpu: "500m"
+
+probes:
+  enabled: true
+  path: /health
+  liveness:
+    initialDelaySeconds: 15
+    periodSeconds: 30
+    timeoutSeconds: 5
+    failureThreshold: 3
+  readiness:
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 3
+    failureThreshold: 3
+
+persistence:
+  - name: data
+    mountPath: /app/prisma
+    size: 1Gi
+
+ingress:
+  enabled: false
