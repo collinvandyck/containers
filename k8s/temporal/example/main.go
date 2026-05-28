@@ -16,12 +16,12 @@ import (
 const taskQueue = "greeting"
 
 func main() {
-	name := "world"
+	certName := "laptop"
 	if len(os.Args) > 1 {
-		name = os.Args[1]
+		certName = os.Args[1]
 	}
 
-	c, err := connect()
+	c, err := connect(certName)
 	if err != nil {
 		log.Fatalf("connect: %v", err)
 	}
@@ -40,7 +40,7 @@ func main() {
 
 	run, err := c.ExecuteWorkflow(ctx, client.StartWorkflowOptions{
 		TaskQueue: taskQueue,
-	}, GreetingWorkflow, name)
+	}, GreetingWorkflow, "hello")
 	if err != nil {
 		log.Fatalf("execute: %v", err)
 	}
@@ -53,11 +53,11 @@ func main() {
 	fmt.Println(greeting)
 }
 
-func connect() (client.Client, error) {
+func connect(certName string) (client.Client, error) {
 	addr := envOr("TEMPORAL_ADDRESS", "temporal.5xx.engineer:443")
-	certPath := envOr("TEMPORAL_TLS_CERT", os.ExpandEnv("$HOME/.temporal/laptop/tls.crt"))
-	keyPath := envOr("TEMPORAL_TLS_KEY", os.ExpandEnv("$HOME/.temporal/laptop/tls.key"))
-	caPath := envOr("TEMPORAL_TLS_CA", os.ExpandEnv("$HOME/.temporal/laptop/ca.crt"))
+	certPath := envOr("TEMPORAL_TLS_CERT", os.ExpandEnv("$HOME/.temporal/"+certName+"/tls.crt"))
+	keyPath := envOr("TEMPORAL_TLS_KEY", os.ExpandEnv("$HOME/.temporal/"+certName+"/tls.key"))
+	caPath := envOr("TEMPORAL_TLS_CA", os.ExpandEnv("$HOME/.temporal/"+certName+"/ca.crt"))
 	serverName := envOr("TEMPORAL_TLS_SERVER_NAME", "temporal.5xx.engineer")
 
 	cert, err := tls.LoadX509KeyPair(certPath, keyPath)
