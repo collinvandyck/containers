@@ -53,6 +53,11 @@ helm-get app:
 
 # --- Utilities ---
 
+# Renew the k3s admin cert on the VPS if needed and update the local kubeconfig
+# Usage: just refresh-kubeconfig [--force]
+refresh-kubeconfig *args:
+    scripts/refresh-kubeconfig.sh {{args}}
+
 # Create ghcr-secret in a namespace for pulling images from ghcr.io
 # Usage: just create-ghcr-secret <namespace>
 # Requires GHCR_PAT environment variable
