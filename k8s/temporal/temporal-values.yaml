@@ -101,6 +101,10 @@ server:
 
 web:
   enabled: true
+  # The chart's default UI (2.49.1) serves a 'strict-dynamic' CSP that current
+  # Chrome uses to block the app's own scripts, leaving a blank page.
+  image:
+    tag: 2.60.1
   # Ingress is configured separately under ui/ with oauth2-proxy.
   ingress:
     enabled: false
