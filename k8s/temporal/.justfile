@@ -1,5 +1,8 @@
 # Temporal K8s deployment management
 
+# Pinned so a routine helm-install can't upgrade the server. Bump deliberately.
+chart_version := "1.2.0"
+
 # Create the temporal namespace
 create-namespace:
     kubectl create namespace temporal --dry-run=client -o yaml | kubectl apply -f -
@@ -138,12 +141,14 @@ add-helm-repo:
 # Render manifests without applying
 helm-template:
     helm template temporal temporalio/temporal \
+        --version {{chart_version}} \
         --namespace temporal \
         --values temporal-values.yaml
 
 # Install or upgrade the temporal helm release
 helm-install:
     helm upgrade --install temporal temporalio/temporal \
+        --version {{chart_version}} \
         --namespace temporal \
         --values temporal-values.yaml \
         --wait \
