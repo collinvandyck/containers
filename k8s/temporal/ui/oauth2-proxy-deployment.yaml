@@ -26,7 +26,6 @@ spec:
         - --cookie-secure=true
         - --cookie-name=_oauth2_proxy_temporal
         - --cookie-expire=24h
-        - --email-domain=*
         - --authenticated-emails-file=/etc/oauth2-proxy/authenticated-emails
         - --reverse-proxy=true
         - --whitelist-domain=temporal-ui.5xx.engineer

@@ -26,7 +26,6 @@ spec:
         - --cookie-secure=true
         - --cookie-name=_oauth2_proxy_excalidash
         - --cookie-expire=24h
-        - --email-domain=*
         - --authenticated-emails-file=/etc/oauth2-proxy/authenticated-emails
         - --reverse-proxy=true
         - --whitelist-domain=excalidraw.5xx.engineer
