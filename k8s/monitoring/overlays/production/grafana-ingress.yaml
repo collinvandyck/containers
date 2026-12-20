@@ -33,3 +33,45 @@ spec:
   redirectScheme:
     scheme: https
     permanent: true
+---
+# Keep Grafana's /metrics off the public internet. Prometheus scrapes the
+# Grafana pod inside the cluster, so this only affects traffic coming in via
+# Traefik. This Ingress matches only /metrics; Traefik gives its longer rule
+# priority over the "/" Ingress above, and deny-all answers 403.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana-metrics-block
+  namespace: monitoring
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: monitoring-deny-all@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+  - hosts:
+    - grafana.5xx.engineer
+    secretName: grafana-tls
+  rules:
+  - host: grafana.5xx.engineer
+    http:
+      paths:
+      - path: /metrics
+        pathType: Prefix
+        backend:
+          service:
+            name: kube-prometheus-stack-grafana
+            port:
+              number: 80
+---
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: deny-all
+  namespace: monitoring
+spec:
+  ipAllowList:
+    # Loopback only, so every request through the ingress is refused.
+    # Don't add the cluster CIDR: with k3s servicelb, public requests can
+    # reach Traefik with a cluster source IP.
+    sourceRange:
+    - 127.0.0.1/32
