@@ -1,0 +1,10 @@
+# Values for the tailscale-operator chart. The OAuth client is read from the
+# operator-oauth secret, which `just create-secret` creates.
+operatorConfig:
+  hostname: apps-k8s-operator
+  resources:
+    requests:
+      cpu: 10m
+      memory: 64Mi
+    limits:
+      memory: 256Mi

@@ -39,6 +39,7 @@ Each app directory has its own `.justfile` with app-specific commands like `depl
 - `k8s/monitoring/` — Prometheus, Grafana, Loki, AlertManager (kube-prometheus-stack)
 - `k8s/learn/` — example microservices project (Go API + Worker + Redis + Postgres) with its own Helm chart
 - `k8s/cert-manager/` — ClusterIssuers for Let's Encrypt (prod + staging)
+- `k8s/tailscale/` — Tailscale operator; apps with an Ingress of class `tailscale` are served only on the tailnet
 
 ### Conventions
 
