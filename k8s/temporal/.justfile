@@ -68,6 +68,18 @@ apply-certs:
     kubectl apply -f certs/temporal-ca.yaml
     kubectl apply -f certs/frontend-cert.yaml
 
+# Copy the CA key pair to the cert-manager namespace and apply the temporal-ca
+# ClusterIssuer, which issues client certs in any namespace. Run it again if
+# the CA is ever reissued.
+apply-cluster-issuer:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    kubectl get secret -n temporal temporal-ca-key-pair -o json \
+        | jq '{apiVersion, kind, type, data, metadata: {name: .metadata.name, namespace: "cert-manager"}}' \
+        | kubectl apply -f -
+    kubectl apply -f certs/temporal-ca-cluster-issuer.yaml
+    kubectl wait --for=condition=Ready clusterissuer/temporal-ca --timeout=60s
+
 # Show certificate status in the temporal namespace
 cert-status:
     kubectl get certificate,issuer -n temporal
@@ -165,6 +177,18 @@ helm-status:
 # Tail logs from all temporal server components
 logs-server:
     kubectl logs -n temporal -l app.kubernetes.io/name=temporal --tail=200 -f
+
+# Create a Temporal namespace, or set its retention if it exists.
+# Usage: just create-temporal-namespace lectures 30d
+create-temporal-namespace NAME RETENTION="72h":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    t() { kubectl exec -n temporal deploy/temporal-admintools -- temporal --address temporal-internal-frontend:7236 "$@"; }
+    if t operator namespace describe -n "{{NAME}}" >/dev/null 2>&1; then
+        t operator namespace update -n "{{NAME}}" --retention "{{RETENTION}}"
+    else
+        t operator namespace create -n "{{NAME}}" --retention "{{RETENTION}}"
+    fi
 
 # Open a shell in the admintools pod
 admintools:

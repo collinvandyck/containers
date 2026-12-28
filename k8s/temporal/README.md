@@ -84,4 +84,10 @@ just gen-client-cert worker-foo
 
 Cluster workers should consume `client-<name>-tls` Secrets directly via volume mounts instead of going through the local export.
 
+A worker in another namespace cannot mount a Secret from this one. `just apply-cluster-issuer` copies the CA key pair to the `cert-manager` namespace and creates a `temporal-ca` ClusterIssuer, so the worker's own manifests can include a `Certificate` with `issuerRef: {name: temporal-ca, kind: ClusterIssuer}`. The lectures app does this.
+
+## Temporal namespaces
+
+`just create-temporal-namespace <name> <retention>` creates a Temporal namespace, or sets the retention of one that exists. Only `default` is created by the helm install.
+
 There is no CRL/OCSP wired up. `just delete-client-cert <name>` prevents future use of the key material but does not revoke sessions already established with that cert; rely on cert lifetimes (1 year) and CA rotation if you need stronger guarantees.

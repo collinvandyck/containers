@@ -1,0 +1,11 @@
+# Issues client certificates from the Temporal CA in any namespace, so a worker
+# can keep its certificate next to its own Deployment. cert-manager reads a
+# ClusterIssuer's CA secret from the cert-manager namespace, so
+# `just apply-cluster-issuer` copies temporal-ca-key-pair there first.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: temporal-ca
+spec:
+  ca:
+    secretName: temporal-ca-key-pair
