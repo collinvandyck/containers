@@ -30,7 +30,7 @@ Each app directory has its own `.justfile` with app-specific commands like `depl
 ### Deployment Strategies
 
 - **Helm webapp chart** (`k8s/charts/webapp/`): Reusable chart for simple apps. Apps like `freshrss` just provide a `values.yaml` in their directory. Deployed with `just helm-deploy <app>`.
-- **Kustomize** (`base/` + `overlays/production/`): Used by `atuin`, `blog`, `static-sites`. Deployed with `kubectl apply -k overlays/production`.
+- **Kustomize** (`base/` + `overlays/production/`): Used by `atuin`, `blog`, `lectures`, `static-sites`. Deployed with `kubectl apply -k overlays/production`.
 - **External Helm charts**: Monitoring stack uses upstream `kube-prometheus-stack` and `loki-stack` charts with local values files.
 
 ### Key Directories
@@ -40,6 +40,7 @@ Each app directory has its own `.justfile` with app-specific commands like `depl
 - `k8s/learn/` — example microservices project (Go API + Worker + Redis + Postgres) with its own Helm chart
 - `k8s/cert-manager/` — ClusterIssuers for Let's Encrypt (prod + staging)
 - `k8s/tailscale/` — Tailscale operator; apps with an Ingress of class `tailscale` are served only on the tailnet
+- `k8s/lectures/` — the lectures app and its Kokoro speech server, served on the tailnet; the app's code and image come from the `lectures` repo
 
 ### Conventions
 

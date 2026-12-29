@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: lectures
+  labels:
+    app: lectures
+spec:
+  selector:
+    app: lectures
+  ports:
+    - name: http
+      port: 80
+      targetPort: http

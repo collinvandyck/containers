@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: kokoro
+  labels:
+    app: kokoro
+spec:
+  selector:
+    app: kokoro
+  ports:
+    - name: http
+      port: 8880
+      targetPort: http

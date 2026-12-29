@@ -1,0 +1,16 @@
+# Served only on the tailnet, at https://lectures.<tailnet>.ts.net, by the
+# Tailscale operator. There is no public ingress and the app has no login.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: lectures
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: lectures
+      port:
+        number: 80
+  tls:
+    - hosts:
+        - lectures

@@ -1,0 +1,92 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lectures
+  labels:
+    app: lectures
+spec:
+  replicas: 1
+  # The data volume is ReadWriteOnce, and the pod's Temporal worker writes a
+  # lecture's files to it, so two pods must never run at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: lectures
+  template:
+    metadata:
+      labels:
+        app: lectures
+    spec:
+      imagePullSecrets:
+        - name: ghcr-secret
+      securityContext:
+        fsGroup: 1000
+      containers:
+        - name: lectures
+          image: ghcr.io/collinvandyck/lectures:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8484
+              name: http
+          env:
+            - name: KOKORO_URL
+              value: http://kokoro:8880
+            - name: TEMPORAL_ADDRESS
+              value: temporal-frontend.temporal.svc.cluster.local:7233
+            - name: TEMPORAL_NAMESPACE
+              value: lectures
+            - name: TEMPORAL_TLS_SERVER_NAME
+              value: temporal-frontend.temporal.svc.cluster.local
+            - name: TEMPORAL_TLS_CLIENT_CERT_PATH
+              value: /etc/temporal/tls/client/tls.crt
+            - name: TEMPORAL_TLS_CLIENT_KEY_PATH
+              value: /etc/temporal/tls/client/tls.key
+            - name: TEMPORAL_TLS_SERVER_CA_CERT_PATH
+              value: /etc/temporal/tls/client/ca.crt
+            - name: CLAUDE_CODE_OAUTH_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: lectures-secrets
+                  key: CLAUDE_CODE_OAUTH_TOKEN
+            - name: GEMINI_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: lectures-secrets
+                  key: GEMINI_API_KEY
+                  optional: true
+            - name: OPENROUTER_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: lectures-secrets
+                  key: OPENROUTER_API_KEY
+                  optional: true
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: temporal-tls
+              mountPath: /etc/temporal/tls/client
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 2Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: lectures-data
+        - name: temporal-tls
+          secret:
+            secretName: temporal-client-tls

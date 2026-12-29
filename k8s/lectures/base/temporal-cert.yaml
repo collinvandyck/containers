@@ -1,0 +1,25 @@
+# The client certificate the app presents to the Temporal frontend. The
+# temporal-ca ClusterIssuer is set up in k8s/temporal.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: temporal-client
+spec:
+  secretName: temporal-client-tls
+  duration: 8760h
+  renewBefore: 720h
+  commonName: lectures
+  subject:
+    organizations:
+      - temporal-clients
+  usages:
+    - client auth
+    - digital signature
+    - key encipherment
+  privateKey:
+    rotationPolicy: Always
+    algorithm: ECDSA
+    size: 256
+  issuerRef:
+    name: temporal-ca
+    kind: ClusterIssuer

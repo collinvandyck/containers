@@ -1,0 +1,25 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+
+namespace: lectures
+
+resources:
+  - ../../base
+  - namespace.yaml
+  - ingress.yaml
+
+patches:
+  - target:
+      kind: Deployment
+      name: lectures
+    patch: |-
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: LECTURES_PUBLIC_URL
+          value: https://lectures.neon-stargazer.ts.net
+      - op: add
+        path: /spec/template/spec/containers/0/env/-
+        value:
+          name: LECTURES_MODELS
+          value: openrouter:openai/gpt-6.2-sol,openrouter:google/gemini-4-neon,openrouter:moonshotai/kimi-k3.2-flash
