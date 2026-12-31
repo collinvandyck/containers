@@ -16,27 +16,44 @@ As of 2026-12-31:
 
 ### 1. Access from devices that are not on the tailnet
 
-The goal is to let an agent outside the tailnet, such as a Claude at work, read and write the knowledge base. Nothing is decided.
+The goal is to let agents on machines outside the tailnet, such as a work laptop, read and write a knowledge base. The clients are local agents (Claude Code and others), not a claude.ai cloud connector. So only `/mcp` has to be reachable, with a Bearer token in each client's config. The OAuth paths and `PUBLIC_URL` are not involved.
 
-There are two different clients, and they need different things:
+Mixing work and personal notes on one server is acceptable. Partitioning them would be a bonus.
 
-- **A claude.ai custom connector** makes its requests from Anthropic's servers, so the MCP endpoint has to be on the public internet. It authenticates with OAuth, which Atomic implements. The consent page asks for an API token once. The connector needs `/mcp`, `/oauth/`, and `/.well-known/`, and `PUBLIC_URL` must be the address it connects to.
-- **Claude Code on a machine that is not on the tailnet** only needs the machine to reach `/mcp`, with a Bearer token in the config.
+#### What Atomic offers for partitioning
 
-Options:
+Read from the 1.46.0 source on 2026-12-31:
 
-1. **Public Traefik ingress for the whole app** at `atomic.5xx.engineer`, with a cert-manager certificate like the other apps. Atomic's API tokens would be the only protection. oauth2-proxy cannot go in front, because it would block the API, MCP, and mobile clients. `PUBLIC_URL` changes to the public address.
-2. **Public Traefik ingress for the MCP and OAuth paths only** (`/mcp`, `/oauth/`, `/.well-known/`), leaving the web UI and the rest of the API on the tailnet. This exposes less. `PUBLIC_URL` is a single value, so it would have to be the public address. Needs a test that the OAuth consent page works with only those paths public, since it may load frontend assets from other paths.
-3. **Tailscale Funnel** on the existing ingress, with the `tailscale.com/funnel: "true"` annotation. The address stays `atomic.neon-stargazer.ts.net` and `PUBLIC_URL` does not change. The tailnet policy needs the `funnel` node attribute for `tag:k8s`. Funnel exposes whatever the ingress serves, so limiting it to the MCP paths would take a second ingress with path rules and its own hostname.
-4. **Put the other device on the tailnet.** This covers Claude Code on a personal machine. It does not cover a claude.ai connector, and a work machine probably can't join a personal tailnet.
+- **Tokens can't be scoped.** A token has a name and a hash and nothing else (`atomic-core/src/tokens.rs`). Upstream's multi-database guide says tokens "can access databases unless your deployment adds its own network or proxy controls". OAuth grants are the same. No upstream issue asks for scoping.
+- **Databases are the unit of partition.** Each database has its own atoms, tags, embeddings, wikis, and reports. A "work" database would be fully separate from the default one.
+- **The client chooses the database per request**, with an `X-Atomic-Database: <id>` header or `?db=<id>` on the URL. The header wins. This applies to `/mcp` as well as the REST API (`mcp/transport.rs`, `db_extractor.rs`).
+- **MCP tools have no database argument.** An agent can't switch databases during a session. `list_databases` does show the names of all of them.
+- **A request that names no database uses the server's active database**, which is one server-wide setting that the web UI changes when someone switches databases. Once a second database exists, every MCP client should name its database explicitly, or its reads and writes will follow whatever the UI last selected.
 
-Questions to answer first:
+So Atomic alone gives partition by convention: an agent configured with `/mcp?db=<work-id>` stays in the work database, but its token would work against any database.
 
-- Which client is the work Claude: a claude.ai connector, Claude Code on a work laptop, or both?
-- Should a work agent see the whole knowledge base? Atomic supports several databases. Check whether an API token or an OAuth grant can be limited to one database. If not, every token reads and writes everything.
-- Is it acceptable for work-related notes to be stored here, and for personal notes to be readable from a work account?
+#### Proposed design
 
-If any part becomes public, also consider a Traefik rate-limit middleware on the public paths, and removing `ATOMIC_SETUP_TOKEN` from the deployment (see item 4).
+A proxy can enforce the partition, as upstream's note suggests. Expose a second, public hostname that routes only `/mcp` and overwrites `X-Atomic-Database` with the work database's ID:
+
+- A Traefik Ingress for a host such as `atomic-work.5xx.engineer`, path `/mcp` only, with a cert-manager certificate like the other public apps.
+- A Traefik `Middleware` with `headers.customRequestHeaders` setting `X-Atomic-Database` to the work database's ID. Because the header wins over `?db=`, a client on that hostname can't select another database.
+- A second `Middleware` for rate limiting.
+- A dedicated API token for each outside client.
+
+Through that hostname a token reaches the MCP tools for the work database and nothing else: no REST API, no web UI, no other database. The same token would have full access at the tailnet address, but a machine outside the tailnet can't reach that address.
+
+Tailnet clients keep using `atomic.neon-stargazer.ts.net` and choose a database with `?db=`.
+
+Tailscale Funnel was the other candidate. It can't set a request header, so it can't enforce the partition, and it would need a tailnet policy change. A public ingress for the whole app is no longer needed.
+
+#### To do
+
+- Decide on the design above, and on the hostname.
+- Create the work database in the UI and note its ID (`GET /api/databases`).
+- Add the ingress and middlewares to the production overlay.
+- Test that a request through the public hostname with `?db=<default-id>` still lands in the work database, and that paths other than `/mcp` return 404.
+- Add `?db=<id>` to every existing MCP client config.
 
 ### 2. Backups
 
