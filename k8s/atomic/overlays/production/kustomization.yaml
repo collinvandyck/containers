@@ -7,6 +7,8 @@ resources:
   - ../../base
   - namespace.yaml
   - ingress.yaml
+  - public-ingress.yaml
+  - oauth2-proxy.yaml
 
 patches:
   - target:

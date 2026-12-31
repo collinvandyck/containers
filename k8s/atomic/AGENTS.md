@@ -6,64 +6,55 @@ Notes for agents working on this deployment. `README.md` describes how it runs a
 
 As of 2026-12-31:
 
-- Atomic 1.46.0 runs in the `atomic` namespace and is served only on the tailnet at `https://atomic.neon-stargazer.ts.net`.
-- The instance is claimed and an AI provider is configured. The web UI works from tailnet browsers.
-- Two API tokens exist, `default` (the browser) and `mcp-integration` (created in the UI, never used).
+- Atomic 1.46.0 runs in the `atomic` namespace with one database. It is claimed and an AI provider is configured.
+- It is served at three addresses, described in `README.md`: the tailnet address, `atomic.5xx.engineer` behind Google login, and `mcp.atomic.5xx.engineer` for `/mcp` only.
+- The MCP address was tested end to end with a temporary token: `initialize` and `tools/list` succeed, other paths return 404, a missing or revoked token returns 401, and the rate limit returns 429.
+- The web UI through oauth2-proxy has not been tested past the redirect to Google.
 - No MCP client is connected yet.
 - The data is on a `local-path` volume with no backup.
 
 ## Open work
 
-### 1. Access from devices that are not on the tailnet
+### 1. Finish the public web UI
 
-The goal is to let agents on machines outside the tailnet, such as a work laptop, read and write a knowledge base. The clients are local agents (Claude Code and others), not a claude.ai cloud connector. So only `/mcp` has to be reachable, with a Bearer token in each client's config. The OAuth paths and `PUBLIC_URL` are not involved.
+- Add `https://atomic.5xx.engineer/oauth2/callback` to the Google OAuth client's authorized redirect URIs. Until then the login fails with `redirect_uri_mismatch`.
+- Then test in a browser: log in, paste an API token, and check that atoms load, that chat responses stream, and that embedding progress appears live (the WebSocket).
+- oauth2-proxy runs with `--pass-basic-auth=false` so that it leaves the frontend's `Authorization: Bearer` header alone. If API calls fail with 401 after the Google login, check that header first.
+- The login cookie lasts 168 hours. When it expires, a tab left open gets redirects on its API calls and needs a reload.
 
-Mixing work and personal notes on one server is acceptable. Partitioning them would be a bonus.
+### 2. Protections for the public MCP address
 
-#### What Atomic offers for partitioning
+Decided on 2026-12-31. The first four are to be built. The address is currently protected by the API token and a rate limit.
 
-Read from the 1.46.0 source on 2026-12-31:
+- **A second secret checked by Traefik.** Require a header such as `X-Proxy-Key` before routing, so requests without it never reach Atomic. This needs an `IngressRoute` in place of the `atomic-mcp` Ingress, because an Ingress can't match on headers. For a client that only takes a URL, a long random path prefix would do the same.
+- **Container hardening.** Non-root, read-only root filesystem, no capabilities, no service account token. nginx needs writable cache and pid paths.
+- **Egress network policy.** `ingest_url` makes the server fetch any URL, so a token holder or a manipulated agent could reach Grafana, Prometheus, Temporal, or the Hetzner metadata address. Allow DNS and the public internet, block private and link-local ranges. The cluster has no network policies yet, so confirm k3s enforces it. OpenRouter and RSS feeds must keep working.
+- **Concurrency limit.** A Traefik `inFlightReq` middleware on the MCP route, so a flood can't exhaust the pod's 512Mi.
+- **IP allowlist.** Deferred.
 
-- **Tokens can't be scoped.** A token has a name and a hash and nothing else (`atomic-core/src/tokens.rs`). Upstream's multi-database guide says tokens "can access databases unless your deployment adds its own network or proxy controls". OAuth grants are the same. No upstream issue asks for scoping.
-- **Databases are the unit of partition.** Each database has its own atoms, tags, embeddings, wikis, and reports. A "work" database would be fully separate from the default one.
-- **The client chooses the database per request**, with an `X-Atomic-Database: <id>` header or `?db=<id>` on the URL. The header wins. This applies to `/mcp` as well as the REST API (`mcp/transport.rs`, `db_extractor.rs`).
-- **MCP tools have no database argument.** An agent can't switch databases during a session. `list_databases` does show the names of all of them.
-- **A request that names no database uses the server's active database**, which is one server-wide setting that the web UI changes when someone switches databases. Once a second database exists, every MCP client should name its database explicitly, or its reads and writes will follow whatever the UI last selected.
+Also worth doing: a Loki alert on repeated 401s from the MCP host.
 
-So Atomic alone gives partition by convention: an agent configured with `/mcp?db=<work-id>` stays in the work database, but its token would work against any database.
+### 3. Database partitioning
 
-#### Proposed design
+Not in use. Work and personal notes share one database on purpose, so that work sessions can draw on personal notes. Tags can organize them: `semantic_search` and `list_atoms` take a `tag_id`.
 
-A proxy can enforce the partition, as upstream's note suggests. Expose a second, public hostname that routes only `/mcp` and overwrites `X-Atomic-Database` with the work database's ID:
+Findings from the 1.46.0 source, in case this is revisited:
 
-- A Traefik Ingress for a host such as `atomic-work.5xx.engineer`, path `/mcp` only, with a cert-manager certificate like the other public apps.
-- A Traefik `Middleware` with `headers.customRequestHeaders` setting `X-Atomic-Database` to the work database's ID. Because the header wins over `?db=`, a client on that hostname can't select another database.
-- A second `Middleware` for rate limiting.
-- A dedicated API token for each outside client.
+- Tokens can't be scoped. A token has a name and a hash and nothing else (`atomic-core/src/tokens.rs`). OAuth grants are the same.
+- The client chooses the database per request, with an `X-Atomic-Database: <id>` header or `?db=<id>` on the URL. The header wins. This applies to `/mcp` too (`mcp/transport.rs`, `db_extractor.rs`).
+- MCP tools have no database argument. `list_databases` shows the names of all databases.
+- So a Traefik middleware that sets `X-Atomic-Database` on a hostname would confine that hostname's clients to one database.
+- A request that names no database uses the server's active database, a single server-wide setting that the web UI changes. If a second database is ever created, every MCP client should name its database explicitly.
 
-Through that hostname a token reaches the MCP tools for the work database and nothing else: no REST API, no web UI, no other database. The same token would have full access at the tailnet address, but a machine outside the tailnet can't reach that address.
+### 4. Backups
 
-Tailnet clients keep using `atomic.neon-stargazer.ts.net` and choose a database with `?db=`.
-
-Tailscale Funnel was the other candidate. It can't set a request header, so it can't enforce the partition, and it would need a tailnet policy change. A public ingress for the whole app is no longer needed.
-
-#### To do
-
-- Decide on the design above, and on the hostname.
-- Create the work database in the UI and note its ID (`GET /api/databases`).
-- Add the ingress and middlewares to the production overlay.
-- Test that a request through the public hostname with `?db=<default-id>` still lands in the work database, and that paths other than `/mcp` return 404.
-- Add `?db=<id>` to every existing MCP client config.
-
-### 2. Backups
-
-Deferred. Hetzner's VPS backups are the fallback and are not enabled yet.
+Deferred. Hetzner's VPS backups are the fallback and are not enabled yet. The MCP tools can't delete atoms but can overwrite them, so a leaked token on the public address is a reason to enable them.
 
 If an in-cluster backup is wanted later, it has to copy `/data/registry.db` and every file in `/data/databases/`. `registry.db` holds the API tokens, settings, and provider key. The databases run in WAL mode, so use `sqlite3 .backup` or stop the pod rather than copying live files. Upstream's Litestream config only replicates `/data/atomic.db`, which this version does not create, so it can't be used as is.
 
-### 3. Connect MCP clients on the tailnet
+### 5. Connect MCP clients
 
-Add the server to Claude Code on each tailnet machine, with one token per client:
+Add the server to each agent, with one token per client. Use the tailnet address on tailnet machines and `https://mcp.atomic.5xx.engineer/mcp` elsewhere:
 
 ```bash
 just token-create claude-code-<machine>
@@ -74,7 +65,7 @@ claude mcp add --transport http --scope user atomic \
 
 Then decide whether to revoke the unused `mcp-integration` token.
 
-### 4. Smaller items
+### 6. Smaller items
 
 - **Setup token.** The instance is claimed, and setup does not reopen when tokens are revoked. The `ATOMIC_SETUP_TOKEN` env var and the `atomic-secrets` secret are probably no longer needed. Confirm the server starts without it before removing, and keep `just create-secrets` working for a rebuild from an empty volume.
 - **Memory limit.** The server container is limited to 512Mi with a read pool of 4. It used 23Mi when empty. Check its usage once there are a few thousand atoms, and during a large import.

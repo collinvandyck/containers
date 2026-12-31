@@ -1,0 +1,72 @@
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: https-redirect
+spec:
+  redirectScheme:
+    scheme: https
+    permanent: true
+---
+# Each source address may average 20 requests a second on the MCP host.
+apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: mcp-rate-limit
+spec:
+  rateLimit:
+    average: 20
+    period: 1s
+    burst: 50
+---
+# The web UI, behind Google login.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: atomic-web
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: atomic-https-redirect@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - atomic.5xx.engineer
+      secretName: atomic-web-tls
+  rules:
+    - host: atomic.5xx.engineer
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: oauth2-proxy
+                port:
+                  number: 4180
+---
+# The MCP endpoint, for agents outside the tailnet. Only /mcp is routed, and
+# the app's API token is the only credential.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: atomic-mcp
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.middlewares: atomic-https-redirect@kubernetescrd,atomic-mcp-rate-limit@kubernetescrd
+spec:
+  ingressClassName: traefik
+  tls:
+    - hosts:
+        - mcp.atomic.5xx.engineer
+      secretName: atomic-mcp-tls
+  rules:
+    - host: mcp.atomic.5xx.engineer
+      http:
+        paths:
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: atomic
+                port:
+                  number: 80

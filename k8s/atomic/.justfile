@@ -1,4 +1,4 @@
-# Atomic: a personal knowledge base, served on the tailnet
+# Atomic: a personal knowledge base
 
 # Create the atomic-secrets secret with a random setup token, unless it exists
 create-secrets:
@@ -11,6 +11,24 @@ create-secrets:
     fi
     kubectl create secret generic atomic-secrets --namespace atomic \
         --from-literal=ATOMIC_SETUP_TOKEN="$(openssl rand -base64 24)"
+
+# Reuses the Google OAuth client that excalidash and temporal-ui use, by
+# copying its ID and secret from the excalidash namespace.
+#
+# Create the oauth2-proxy-secrets secret, unless it exists
+create-oauth-secret:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    kubectl create namespace atomic --dry-run=client -o yaml | kubectl apply -f -
+    if kubectl get secret oauth2-proxy-secrets -n atomic >/dev/null 2>&1; then
+        echo "oauth2-proxy-secrets already exists"
+        exit 0
+    fi
+    get() { kubectl get secret oauth2-proxy-secrets -n excalidash -o jsonpath="{.data.$1}" | base64 -d; }
+    kubectl create secret generic oauth2-proxy-secrets --namespace atomic \
+        --from-literal=client-id="$(get client-id)" \
+        --from-literal=client-secret="$(get client-secret)" \
+        --from-literal=cookie-secret="$(openssl rand -base64 32 | tr -- '+/' '-_' | tr -d '=')"
 
 # Print the setup token that the first-run wizard asks for
 setup-token:
@@ -43,15 +61,23 @@ status:
 
 # Get all atomic resources
 get-all:
-    kubectl get all,ingress,pvc,configmap -n atomic
+    kubectl get all,ingress,pvc,configmap,middleware,certificate -n atomic
 
 # View server logs
 logs:
     kubectl logs -n atomic -l app=atomic -c server --tail=100 -f
+
+# View oauth2-proxy logs
+logs-oauth:
+    kubectl logs -n atomic -l app=oauth2-proxy --tail=100 -f
+
+# Check certificate status
+cert-status:
+    kubectl get certificate,challenge -n atomic
 
 # View nginx logs
 logs-web:
     kubectl logs -n atomic -l app=atomic -c web --tail=100 -f
 
 # Full deployment: create secrets and apply manifests
-deploy: create-secrets apply
+deploy: create-secrets create-oauth-secret apply

@@ -41,7 +41,7 @@ Each app directory has its own `.justfile` with app-specific commands like `depl
 - `k8s/cert-manager/` — ClusterIssuers for Let's Encrypt (prod + staging)
 - `k8s/tailscale/` — Tailscale operator; apps with an Ingress of class `tailscale` are served only on the tailnet
 - `k8s/lectures/` — the lectures app and its Kokoro speech server, served on the tailnet; the app's code and image come from the `lectures` repo
-- `k8s/atomic/` — the Atomic knowledge base (upstream images), served on the tailnet
+- `k8s/atomic/` — the Atomic knowledge base (upstream images), served on the tailnet, at `atomic.5xx.engineer` behind oauth2-proxy, and at `mcp.atomic.5xx.engineer` for its MCP endpoint
 
 ### Conventions
 
