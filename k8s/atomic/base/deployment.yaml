@@ -1,0 +1,85 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: atomic
+  labels:
+    app: atomic
+spec:
+  replicas: 1
+  # The server keeps its SQLite databases on a ReadWriteOnce volume, so two
+  # pods must never run at once.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: atomic
+  template:
+    metadata:
+      labels:
+        app: atomic
+    spec:
+      containers:
+        - name: server
+          image: ghcr.io/kenforthewin/atomic-server:1.46.0
+          ports:
+            - containerPort: 8080
+              name: api
+          env:
+            - name: ATOMIC_SETUP_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: atomic-secrets
+                  key: ATOMIC_SETUP_TOKEN
+            # Each database opens this many read connections, each with its
+            # own 8MB page cache. The default is 16.
+            - name: ATOMIC_SERVER_READ_POOL_SIZE
+              value: "4"
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: api
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: api
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+        # Serves the frontend and proxies the API paths to the server
+        # container, using nginx.conf in place of the image's own config.
+        - name: web
+          image: ghcr.io/kenforthewin/atomic-web:1.46.0
+          ports:
+            - containerPort: 80
+              name: http
+          volumeMounts:
+            - name: nginx-conf
+              mountPath: /etc/nginx/conf.d/default.conf
+              subPath: nginx.conf
+              readOnly: true
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: atomic-data
+        - name: nginx-conf
+          configMap:
+            name: atomic-nginx

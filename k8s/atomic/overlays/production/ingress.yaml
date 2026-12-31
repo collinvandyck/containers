@@ -1,0 +1,16 @@
+# Served only on the tailnet, at https://atomic.<tailnet>.ts.net, by the
+# Tailscale operator. There is no public ingress.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: atomic
+spec:
+  ingressClassName: tailscale
+  defaultBackend:
+    service:
+      name: atomic
+      port:
+        number: 80
+  tls:
+    - hosts:
+        - atomic
