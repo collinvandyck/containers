@@ -9,18 +9,15 @@ As of 2026-12-31:
 - Atomic 1.46.0 runs in the `atomic` namespace with one database. It is claimed and an AI provider is configured.
 - It is served at three addresses, described in `README.md`: the tailnet address, `atomic.5xx.engineer` behind Google login, and `mcp.atomic.5xx.engineer` for `/mcp` only.
 - The MCP address was tested end to end with a temporary token: `initialize` and `tools/list` succeed, other paths return 404, a missing or revoked token returns 401, and the rate limit returns 429.
-- The web UI through oauth2-proxy has not been tested past the redirect to Google.
+- The web UI through oauth2-proxy works, with the Gmail account on the allowed list.
 - No MCP client is connected yet.
 - The data is on a `local-path` volume with no backup.
 
 ## Open work
 
-### 1. Finish the public web UI
+### 1. Public web UI
 
-- Add `https://atomic.5xx.engineer/oauth2/callback` to the Google OAuth client's authorized redirect URIs. Until then the login fails with `redirect_uri_mismatch`.
-- Then test in a browser: log in, paste an API token, and check that atoms load, that chat responses stream, and that embedding progress appears live (the WebSocket).
-- oauth2-proxy runs with `--pass-basic-auth=false` so that it leaves the frontend's `Authorization: Bearer` header alone. If API calls fail with 401 after the Google login, check that header first.
-- The login cookie lasts 168 hours. When it expires, a tab left open gets redirects on its API calls and needs a reload.
+Done. Login through oauth2-proxy and the web UI were confirmed working on 2026-12-31. Chat streaming and live embedding updates through oauth2-proxy were not checked separately, so look there first if either misbehaves.
 
 ### 2. Protections for the public MCP address
 
@@ -78,3 +75,7 @@ Then decide whether to revoke the unused `mcp-integration` token.
 - The frontend keeps the server address and API token in the browser's local storage, per origin. A new browser, or the same browser at a different address such as a port forward, shows the setup wizard again and needs a token pasted in. The server's state is unaffected.
 - The AI provider, its key, and the model choices are stored in `registry.db`, not in a Kubernetes secret.
 - A WebSocket handshake to `/ws` without a token returns 400 from the server, and the Tailscale proxy turns that into a 502. That response does not mean the proxy is broken.
+- There are two Google OAuth clients, in two Google Cloud projects. oauth2-proxy for atomic, excalidash, and temporal-ui uses the client whose ID starts with `692005091404`. Grafana uses a different one, starting with `123310502923`. A new callback URI goes on the first. Adding it to Grafana's client gives `redirect_uri_mismatch`.
+- oauth2-proxy runs with `--pass-basic-auth=false` so that it leaves the frontend's `Authorization: Bearer` header alone.
+- The oauth2-proxy login cookie lasts 168 hours. When it expires, a tab left open gets redirects on its API calls and needs a reload.
+- Only addresses in the `oauth2-proxy-emails` ConfigMap pass the Google login. A work Google account is not on it.
